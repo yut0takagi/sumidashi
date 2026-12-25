@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "設計思想をチェック項目カタログに束ねたレビュー・設計相談プラグイン",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "plugins": [
     {
       "name": "sumidashi",
       "description": "クリーンアーキテクチャと DDD 戦術設計のチェックを、重大度とエビデンス付きで出すレビュー・設計相談プラグイン",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": "./",
       "category": "development"
     }
