@@ -1,4 +1,7 @@
 import json
+import pathlib
+import shutil
+import subprocess
 
 import pytest
 
@@ -74,3 +77,45 @@ def test_pre_pr_hook_warns_on_high(repo):
     assert out and "CA-DEP-01 src/domain/order.ts:1" in out["systemMessage"]
     assert hook.pre_pr(_event(repo, "gh pr list")) is None
     assert hook.pre_pr("not json") is None
+
+
+BIN = pathlib.Path(__file__).resolve().parents[1] / "bin" / "sumidashi"
+
+
+def _bin_event(command):
+    return json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/"})
+
+
+def _run_bin(stdin, path_dir):
+    """PATH を path_dir だけにして bin/sumidashi hook pre-pr を動かす。"""
+    return subprocess.run(
+        [shutil.which("bash"), str(BIN), "hook", "pre-pr"],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        env={"PATH": str(path_dir)},
+        timeout=10,
+    )
+
+
+def test_bin_pre_pr_exits_before_python_for_other_commands(tmp_path_factory):
+    # uv も python3 も無い PATH で動かす。起動しようとすれば 127 で落ちる
+    empty = tmp_path_factory.mktemp("empty-path")
+    for command in ("ls -la", "gh pr list", "git commit -m create"):
+        r = _run_bin(_bin_event(command), empty)
+        assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), command
+
+
+def test_bin_pre_pr_passes_pr_create_to_python(tmp_path_factory):
+    # 偽の python3 が受け取った標準入力を書き出す。hook の入力がそのまま渡ることを確かめる
+    fake = tmp_path_factory.mktemp("fake-path")
+    got = fake / "stdin.json"
+    py = fake / "python3"
+    py.write_text(f'#!/bin/sh\n/bin/cat > "{got}"\n', encoding="utf-8")
+    py.chmod(0o755)
+    (fake / "dirname").symlink_to(shutil.which("dirname"))
+    for command in ("gh pr create --fill", "git push && gh  pr\tcreate"):
+        event = _bin_event(command)
+        r = _run_bin(event, fake)
+        assert r.returncode == 0, r.stderr
+        assert got.read_text(encoding="utf-8") == event

@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # sumidashi の解析器の入口。uv があれば依存（tree-sitter など）を自動で解決する。
 set -euo pipefail
+
+# hook pre-pr は Bash を呼ぶたびに起動する。gh pr create を含まない入力なら uv も python も起動せずに終える。
+# uv のキャッシュが空だと依存の解決に時間がかかり、hook の時間切れ（60 秒）になることがあった。
+# ここでは外部コマンドを使わずに粗く絞るだけで、正しい判定は tools/sumidashi/hook.py の _GH_PR_CREATE がする。
+if [ "${1:-}" = "hook" ] && [ "${2:-}" = "pre-pr" ]; then
+  IFS= read -r -d '' event || true
+  case "$event" in
+    *gh*pr*create*) exec < <(printf '%s' "$event") ;;
+    *) exit 0 ;;
+  esac
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if command -v uv >/dev/null 2>&1; then
   exec uv run --quiet --no-project --with-requirements "$ROOT/tools/requirements.txt" \
